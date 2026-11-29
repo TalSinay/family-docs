@@ -81,13 +81,14 @@ const TOOLS = [
   {
     name: "save_insight",
     description:
-      "שומר תובנה בעמוד 'תובנות' באפליקציה, כדי שהמשתמש יראה אותה שם. כתוב בעברית, בקצרה ובפרקטיות: כותרת קצרה וגוף עם המספרים והמסקנה. אל תמציא מספרים - רק מה שקראת מהכלים.",
+      "שומר תובנה או המלצה בעמוד 'תובנות' באפליקציה, כדי שהמשתמש יראה אותה שם. כתוב בעברית, בקצרה ובפרקטיות: כותרת קצרה וגוף עם המספרים והמסקנה (שורות שמתחילות ב-'- ' יוצגו כרשימה). kind=insight (ברירת מחדל) לתובנה על הנתונים, kind=recommendation להמלצה לפעולה בהמשך, שמבוססת על המספרים. אל תמציא מספרים - רק מה שקראת מהכלים.",
     inputSchema: {
       type: "object",
       properties: {
         title: { type: "string", maxLength: 120 },
         body: { type: "string", maxLength: 8000 },
         topic: { type: "string", enum: ["הוצאות", "הכנסות", "כללי"] },
+        kind: { type: "string", enum: ["insight", "recommendation"], description: "insight = תובנה (ברירת מחדל), recommendation = המלצה להמשך" },
       },
       required: ["title", "body"],
     },
@@ -253,15 +254,16 @@ async function callTool(workspaceId: mongoose.Types.ObjectId, name: string, args
       };
     }
     case "list_insights": {
-      const rows = await Insight.find({ workspaceId }).sort({ createdAt: -1 }).limit(clampInt(args.limit, 20, 1, 50)).select("title topic createdAt").lean();
-      return { insights: rows.map((r) => ({ title: r.title, topic: r.topic, date: ymd(new Date(r.createdAt)) })) };
+      const rows = await Insight.find({ workspaceId }).sort({ createdAt: -1 }).limit(clampInt(args.limit, 20, 1, 50)).select("title topic kind createdAt").lean();
+      return { insights: rows.map((r) => ({ title: r.title, topic: r.topic, kind: r.kind === "recommendation" ? "recommendation" : "insight", date: ymd(new Date(r.createdAt)) })) };
     }
     case "save_insight": {
       const title = str(args.title).trim().slice(0, 120);
       const body = str(args.body).trim().slice(0, 8000);
       const topic = ["הוצאות", "הכנסות", "כללי"].includes(str(args.topic)) ? str(args.topic) : "כללי";
       if (!title || !body) throw new Error("חסרים כותרת או תוכן לתובנה");
-      const doc = await Insight.create({ workspaceId, title, body, topic });
+      const kind = str(args.kind) === "recommendation" ? "recommendation" : "insight";
+      const doc = await Insight.create({ workspaceId, title, body, topic, kind });
       return { saved: true, id: String(doc._id), where: "עמוד 'תובנות' באפליקציה" };
     }
     default:

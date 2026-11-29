@@ -9,7 +9,7 @@ export async function GET() {
   await connectToDatabase();
   const rows = await Insight.find({ workspaceId }).sort({ createdAt: -1 }).limit(200).lean();
   return NextResponse.json(
-    rows.map((r) => ({ id: String(r._id), title: r.title, body: r.body, topic: r.topic, createdAt: new Date(r.createdAt).toISOString() }))
+    rows.map((r) => ({ id: String(r._id), title: r.title, body: r.body, topic: r.topic, kind: r.kind === "recommendation" ? "recommendation" : "insight", createdAt: new Date(r.createdAt).toISOString() }))
   );
 }
 
