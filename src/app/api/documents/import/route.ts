@@ -5,6 +5,7 @@ import DocumentModel from "@/lib/models/Document";
 import SubCategory from "@/lib/models/SubCategory";
 import { MainCategory } from "@/lib/categories";
 import mongoose from "mongoose";
+import { dedupTitle } from "@/lib/dedupKey";
 
 const IMPORT_NOTE = "יובא אוטומטית מקובץ תנועות (Max)";
 
@@ -167,7 +168,7 @@ function signature(category: string, title: string, amount: number, date: Date):
   const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
     date.getDate()
   ).padStart(2, "0")}`;
-  return `${category}|${day}|${Math.round(amount * 100)}|${title.trim().toLowerCase()}`;
+  return `${category}|${day}|${Math.round(amount * 100)}|${dedupTitle(title)}`;
 }
 
 // ---- ייבואים קודמים: רשימה ומחיקה של ייבוא שלם ----

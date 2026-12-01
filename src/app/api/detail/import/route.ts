@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { requireWorkspace } from "@/lib/requireWorkspace";
 import { connectToDatabase } from "@/lib/mongodb";
 import DetailEntry from "@/lib/models/DetailEntry";
+import { dedupTitle } from "@/lib/dedupKey";
 
 const MAX_ENTRIES = 5000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -10,7 +11,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 type Entry = { title: string; amount: number; date: string; kind: "הוצאות" | "הכנסות" };
 
 function signature(e: Entry) {
-  return `${e.kind}|${e.date}|${Math.round(e.amount * 100)}|${e.title.trim().toLowerCase()}`;
+  return `${e.kind}|${e.date}|${Math.round(e.amount * 100)}|${dedupTitle(e.title)}`;
 }
 
 // ייבוא לפירוט בלבד: נשמר באוסף נפרד (DetailEntry) ולא משפיע על ההוצאות/הכנסות החודשיות.
