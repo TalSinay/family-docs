@@ -279,6 +279,12 @@ async function callTool(workspaceId: mongoose.Types.ObjectId, name: string, args
       return { insights: rows.map((r) => ({ id: String(r._id), title: r.title, topic: r.topic, kind: r.kind === "recommendation" ? "recommendation" : "insight", date: ymd(new Date(r.createdAt)) })) };
     }
     case "save_insight": {
+      // תאימות לחיבורים ש-claude.ai שומר להם את רשימת הכלים הישנה: save_insight עם id מעדכן תובנה קיימת,
+      // ועם id ו-delete=true מוחק אותה (אותו דבר כמו update_insight / delete_insight).
+      if (str(args.id)) {
+        const del = args.delete === true || str(args.delete) === "true";
+        return callTool(workspaceId, del ? "delete_insight" : "update_insight", args);
+      }
       const title = str(args.title).trim().slice(0, 120);
       const body = str(args.body).trim().slice(0, 8000);
       const topic = ["הוצאות", "הכנסות", "כללי"].includes(str(args.topic)) ? str(args.topic) : "כללי";
