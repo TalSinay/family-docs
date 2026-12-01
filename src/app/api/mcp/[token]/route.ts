@@ -13,7 +13,7 @@ import { israelNow } from "@/lib/israelTime";
 
 // שרת MCP (Streamable HTTP, ללא מצב) שמאפשר ל-Claude לקרוא נתוני הוצאות/הכנסות של workspace ולשמור "תובנות"
 // שמוצגות בעמוד /insights. האימות הוא בטוקן שבכתובת (claude.ai תומך בחיבור מותאם עם OAuth או בלי אימות בלבד).
-// כל הכלים מוגבלים ל-workspace של הטוקן; כלי הכתיבה היחיד (save_insight) כותב רק לאוסף התובנות.
+// כל הכלים מוגבלים ל-workspace של הטוקן; כלי הכתיבה (save_insight, update_insight, delete_insight) פועלים רק על אוסף התובנות של ה-workspace.
 
 const SUPPORTED_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -75,7 +75,7 @@ const TOOLS = [
   },
   {
     name: "list_insights",
-    description: "תובנות קודמות שנשמרו באפליקציה (כותרת ותאריך), כדי לא לשמור כפילויות.",
+    description: "תובנות והמלצות קודמות שנשמרו באפליקציה (מזהה, כותרת, תחום וסוג), כדי לא לשמור כפילויות ולאפשר תיקון או מחיקה לפי מזהה.",
     inputSchema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 50 } } },
   },
   {
@@ -92,6 +92,27 @@ const TOOLS = [
       },
       required: ["title", "body"],
     },
+  },
+  {
+    name: "update_insight",
+    description:
+      "מתקן תובנה או המלצה שכבר נשמרו (לפי מזהה מ-list_insights או מ-save_insight): אפשר לשנות כותרת, תוכן, תחום וסוג. שדות שלא נשלחו נשארים כמו שהם. רק בתוך ה-workspace של החיבור.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        title: { type: "string", maxLength: 120 },
+        body: { type: "string", maxLength: 8000 },
+        topic: { type: "string", enum: ["הוצאות", "הכנסות", "כללי"] },
+        kind: { type: "string", enum: ["insight", "recommendation"] },
+      },
+      required: ["id"],
+    },
+  },
+  {
+    name: "delete_insight",
+    description: "מוחק תובנה או המלצה שנשמרו (לפי מזהה). משתמשים רק כשהמשתמש ביקש לנקות או להחליף תובנות. רק בתוך ה-workspace של החיבור.",
+    inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
   },
 ];
 
@@ -255,7 +276,7 @@ async function callTool(workspaceId: mongoose.Types.ObjectId, name: string, args
     }
     case "list_insights": {
       const rows = await Insight.find({ workspaceId }).sort({ createdAt: -1 }).limit(clampInt(args.limit, 20, 1, 50)).select("title topic kind createdAt").lean();
-      return { insights: rows.map((r) => ({ title: r.title, topic: r.topic, kind: r.kind === "recommendation" ? "recommendation" : "insight", date: ymd(new Date(r.createdAt)) })) };
+      return { insights: rows.map((r) => ({ id: String(r._id), title: r.title, topic: r.topic, kind: r.kind === "recommendation" ? "recommendation" : "insight", date: ymd(new Date(r.createdAt)) })) };
     }
     case "save_insight": {
       const title = str(args.title).trim().slice(0, 120);
@@ -265,6 +286,27 @@ async function callTool(workspaceId: mongoose.Types.ObjectId, name: string, args
       const kind = str(args.kind) === "recommendation" ? "recommendation" : "insight";
       const doc = await Insight.create({ workspaceId, title, body, topic, kind });
       return { saved: true, id: String(doc._id), where: "עמוד 'תובנות' באפליקציה" };
+    }
+    case "update_insight": {
+      const id = str(args.id);
+      if (!/^[a-f0-9]{24}$/.test(id)) throw new Error("מזהה לא תקין");
+      const set: Record<string, string> = {};
+      if (args.title !== undefined) set.title = str(args.title).trim().slice(0, 120);
+      if (args.body !== undefined) set.body = str(args.body).trim().slice(0, 8000);
+      if (["הוצאות", "הכנסות", "כללי"].includes(str(args.topic))) set.topic = str(args.topic);
+      if (["insight", "recommendation"].includes(str(args.kind))) set.kind = str(args.kind);
+      if ((args.title !== undefined && !set.title) || (args.body !== undefined && !set.body)) throw new Error("כותרת ותוכן לא יכולים להיות ריקים");
+      if (Object.keys(set).length === 0) throw new Error("לא נשלח שדה לעדכון");
+      const res = await Insight.updateOne({ _id: id, workspaceId }, { $set: set });
+      if (res.matchedCount === 0) throw new Error("התובנה לא נמצאה ב-workspace הזה");
+      return { updated: true, id };
+    }
+    case "delete_insight": {
+      const id = str(args.id);
+      if (!/^[a-f0-9]{24}$/.test(id)) throw new Error("מזהה לא תקין");
+      const res = await Insight.deleteOne({ _id: id, workspaceId });
+      if (res.deletedCount === 0) throw new Error("התובנה לא נמצאה ב-workspace הזה");
+      return { deleted: true, id };
     }
     default:
       throw new Error(`כלי לא מוכר: ${name}`);
