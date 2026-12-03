@@ -23,6 +23,17 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_ENTRIES = 100;
 
 export async function POST(req: NextRequest) {
+  try {
+    return await handle(req);
+  } catch (e) {
+    // כמו בשאר נתיבי הייבוא: מחזירים את סיבת הכשל במקום 500 ריק, כדי שאפשר יהיה לאתר אותה
+    const detail = e instanceof Error ? e.message : String(e);
+    console.error("loans import failed", e);
+    return NextResponse.json({ error: `הייבוא נכשל בשרת: ${detail.slice(0, 300)}` }, { status: 500 });
+  }
+}
+
+async function handle(req: NextRequest) {
   const { session, workspaceId, error } = await requireWorkspace();
   if (error) return error;
 
