@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireWorkspace } from "@/lib/requireWorkspace";
 import { connectToDatabase } from "@/lib/mongodb";
 import DocumentModel from "@/lib/models/Document";
-import SubCategory from "@/lib/models/SubCategory";
+import { ensureSubCategory } from "@/lib/ensureSubCategory";
 import { overlayUploaderDisplayNames } from "@/lib/resolveDisplayNames";
 import { sanitizeAttachments } from "@/lib/attachments";
 import { sanitizeFinanceFields } from "@/lib/financeFields";
@@ -78,11 +78,7 @@ export async function POST(req: NextRequest) {
 
   // אם תת-הקטגוריה חדשה - שומרים אותה לרשימה כדי שתופיע גם בעתיד
   if (subcategory) {
-    await SubCategory.updateOne(
-      { workspaceId, category, name: subcategory },
-      { $setOnInsert: { workspaceId, category, name: subcategory } },
-      { upsert: true }
-    );
+    await ensureSubCategory(workspaceId, category, subcategory);
   }
 
   const doc = await DocumentModel.create({

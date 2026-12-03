@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireWorkspace } from "@/lib/requireWorkspace";
 import { connectToDatabase } from "@/lib/mongodb";
 import DocumentModel from "@/lib/models/Document";
-import SubCategory from "@/lib/models/SubCategory";
+import { ensureSubCategory } from "@/lib/ensureSubCategory";
 import { MainCategory } from "@/lib/categories";
 import mongoose from "mongoose";
 import { dedupTitle } from "@/lib/dedupKey";
@@ -74,11 +74,7 @@ async function handlePost(req: NextRequest) {
 
   if (subcategory) {
     for (const cat of new Set(valid.map((v) => v.category))) {
-      await SubCategory.updateOne(
-        { workspaceId, category: cat, name: subcategory },
-        { $setOnInsert: { workspaceId, category: cat, name: subcategory } },
-        { upsert: true }
-      );
+      await ensureSubCategory(workspaceId, cat, subcategory);
     }
   }
 
@@ -89,11 +85,7 @@ async function handlePost(req: NextRequest) {
   const rowSubs = new Map<string, { cat: string; name: string }>();
   for (const v of valid) if (v.subcategory) rowSubs.set(`${v.category}\u0000${v.subcategory}`, { cat: v.category, name: v.subcategory });
   for (const { cat, name } of rowSubs.values()) {
-    await SubCategory.updateOne(
-      { workspaceId, category: cat, name },
-      { $setOnInsert: { workspaceId, category: cat, name } },
-      { upsert: true }
-    );
+    await ensureSubCategory(workspaceId, cat, name);
   }
 
   const dates = valid.map((e) => e.date).sort();

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireWorkspace } from "@/lib/requireWorkspace";
 import { connectToDatabase } from "@/lib/mongodb";
 import DocumentModel from "@/lib/models/Document";
-import SubCategory from "@/lib/models/SubCategory";
+import { ensureSubCategory } from "@/lib/ensureSubCategory";
 import { LOAN_SUBCATEGORY, countPayments } from "@/lib/loans";
 
 // ייבוא הלוואות מקובץ (ראו src/components/LoanImport.tsx): כל שורה נשמרת כרשומת "פיננסים"
@@ -83,11 +83,7 @@ async function handle(req: NextRequest) {
   }
 
   await connectToDatabase();
-  await SubCategory.updateOne(
-    { workspaceId, category: "פיננסים", name: LOAN_SUBCATEGORY },
-    { $setOnInsert: { workspaceId, category: "פיננסים", name: LOAN_SUBCATEGORY } },
-    { upsert: true }
-  );
+  await ensureSubCategory(workspaceId, "פיננסים", LOAN_SUBCATEGORY);
 
   // כפילות = הלוואה קיימת באותו שם ובאותו סכום מקורי (למשל אם אותו קובץ הועלה פעמיים)
   const existing = await DocumentModel.find({ workspaceId, category: "פיננסים", subcategory: LOAN_SUBCATEGORY })

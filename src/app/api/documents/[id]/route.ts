@@ -6,7 +6,7 @@ import { overlayUploaderDisplayNames } from "@/lib/resolveDisplayNames";
 import { sanitizeAttachments } from "@/lib/attachments";
 import { numOrNull, sanitizeFinanceFields } from "@/lib/financeFields";
 import { isValidTime } from "@/lib/israelTime";
-import SubCategory from "@/lib/models/SubCategory";
+import { ensureSubCategory } from "@/lib/ensureSubCategory";
 import { MAIN_CATEGORIES } from "@/lib/categories";
 
 export async function GET(
@@ -140,11 +140,7 @@ export async function PATCH(
     if (typeof update.subcategory === "string" && update.subcategory) {
       const cat = String(update.category ?? existing?.category ?? "");
       if (cat) {
-        await SubCategory.updateOne(
-          { workspaceId, category: cat, name: update.subcategory },
-          { $setOnInsert: { workspaceId, category: cat, name: update.subcategory } },
-          { upsert: true }
-        );
+        await ensureSubCategory(workspaceId, cat, update.subcategory);
       }
     }
     if (existing && existing.category === "פיננסים") {
