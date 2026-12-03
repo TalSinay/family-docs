@@ -4,9 +4,10 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Pie, PieChart, Cell, ResponsiveContainer, Tooltip } from "recharts";
-import { Pencil, Check, X, ExternalLink, TrendingUp, TrendingDown, Landmark, Plus } from "lucide-react";
+import { Pencil, Check, X, ExternalLink, TrendingUp, TrendingDown, Landmark, Plus, Upload } from "lucide-react";
 import { Modal } from "./Modal";
 import { LoansSection, LoanForm } from "./LoansSection";
+import { LoanImport } from "./LoanImport";
 import { formatCurrency, formatDate } from "@/lib/format";
 
 export type FinanceDoc = {
@@ -64,6 +65,7 @@ export function FinanceOverview({ initialDocs, sub }: { initialDocs: FinanceDoc[
   const [savingId, setSavingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [loanOpen, setLoanOpen] = useState(false);
+  const [loanImportOpen, setLoanImportOpen] = useState(false);
   const router = useRouter();
 
   const withAmount = docs.filter((d) => typeof d.amount === "number");
@@ -208,6 +210,16 @@ export function FinanceOverview({ initialDocs, sub }: { initialDocs: FinanceDoc[
       >
         <Plus size={16} /> הוספת הלוואה
       </button>
+      <button
+        type="button"
+        onClick={() => setLoanImportOpen(true)}
+        className="btn-secondary w-full flex items-center justify-center gap-2"
+      >
+        <Upload size={16} /> ייבוא הלוואות מקובץ
+      </button>
+      <Modal open={loanImportOpen} onClose={() => setLoanImportOpen(false)} title="ייבוא הלוואות מקובץ">
+        <LoanImport onDone={() => router.refresh()} />
+      </Modal>
       <Modal open={loanOpen} onClose={() => setLoanOpen(false)} title="הוספת הלוואה">
         <LoanForm
           onDone={() => {

@@ -73,3 +73,39 @@ export function countPayments(start: string, end: string): number | null {
   const e = parts(end);
   return (e.y - s.y) * 12 + (e.m - s.m) + 1;
 }
+
+// השלמת תאריכי התחלה/סיום להלוואה שידוע עליה רק מצב נוכחי (כמו בדוח "הלוואות בשקלים" של הבנק):
+// יתרה, תשלום חודשי, ריבית שנתית ותאריך התשלום הבא.
+// - מספר התשלומים שנותרו: לפי לוח שפיצר (תשלום קבוע) על היתרה והריבית.
+// - תאריך הסיום: התשלום הבא + (התשלומים שנותרו - 1) חודשים.
+// - תאריך ההתחלה: נבחר כך שהיתרה המשוערת באפליקציה (סכום מקורי × נותרו/סה"כ, ראו loanStats)
+//   תהיה שווה היום ליתרה שבדוח הבנק. זה לא בהכרח מועד ההתחלה האמיתי.
+export function estimateLoanDates(l: {
+  originalAmount: number;
+  balance: number;
+  monthlyPayment: number;
+  annualRatePercent?: number | null;
+  nextPaymentDate: string; // YYYY-MM-DD
+}): { loanStartDate: string; loanEndDate: string; remainingPayments: number; totalPayments: number } | null {
+  const { originalAmount, balance, monthlyPayment, nextPaymentDate } = l;
+  if (!DATE_RE.test(nextPaymentDate)) return null;
+  if (!(balance > 0) || !(monthlyPayment > 0) || !(originalAmount > 0)) return null;
+  const r = (l.annualRatePercent ?? 0) / 100 / 12;
+  let x: number;
+  if (r > 0) {
+    const k = 1 - (r * balance) / monthlyPayment;
+    if (k <= 0) return null; // התשלום לא מכסה את הריבית - אי אפשר לחשב סיום
+    x = -Math.log(k) / Math.log(1 + r);
+  } else {
+    x = balance / monthlyPayment;
+  }
+  // תשלום אחרון זעיר (פחות מ-10% מתשלום) לא נספר כחודש נוסף
+  const remaining = Math.max(1, x - Math.floor(x) < 0.1 ? Math.floor(x) : Math.ceil(x));
+  const total = Math.max(remaining, Math.round((remaining * originalAmount) / balance));
+  return {
+    loanEndDate: addMonthsStr(nextPaymentDate, remaining - 1),
+    loanStartDate: addMonthsStr(nextPaymentDate, remaining - total),
+    remainingPayments: remaining,
+    totalPayments: total,
+  };
+}

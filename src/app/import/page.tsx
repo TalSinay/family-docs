@@ -5,6 +5,7 @@ import Link from "next/link";
 import Papa from "papaparse";
 import { readSheet } from "read-excel-file/browser";
 import { ArrowRight, Upload, CheckCircle2, Trash2 } from "lucide-react";
+import { LoanImport } from "@/components/LoanImport";
 
 type Row = Record<string, string>;
 type ImportBatch = {
@@ -700,6 +701,14 @@ export default function ImportPage() {
           )}
         </>
       )}
+
+      <section className="card p-5 space-y-3">
+        <h2 className="font-bold text-lg">🏦 ייבוא הלוואות מקובץ</h2>
+        <LoanImport />
+        <Link href="/category/%D7%A4%D7%99%D7%A0%D7%A0%D7%A1%D7%99%D7%9D" className="text-sm underline text-slate-500">
+          מעבר להלוואות בפיננסים
+        </Link>
+      </section>
     </div>
   );
 }
