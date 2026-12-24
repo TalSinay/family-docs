@@ -33,9 +33,9 @@ async function handlePost(req: NextRequest) {
   if (error) return error;
 
   const body = await req.json();
-  const { entries, subcategory, category, fileName, restore } = body as {
+  const { entries, subcategory, category, fileName } = body as {
     fileName?: string;
-    restore?: boolean; // שחזור מגיבוי: משמרים גם שורות זהות בתוך הקובץ (קניות זהות באותו יום)
+    restore?: boolean; // נשמר לתאימות: שורות זהות בקובץ נשמרות תמיד (ספירה מול הקיים)
     entries?: unknown;
     subcategory?: string;
     category?: MainCategory;
@@ -101,9 +101,14 @@ async function handlePost(req: NextRequest) {
     .select("title category amount uploadedAt")
     .lean();
 
-  const seen = new Set(
-    existing.map((d) => signature(d.category, d.title, d.amount ?? 0, d.uploadedAt as Date))
-  );
+  // ספירה לפי חתימה (כמו בייבוא פירוט): שורה בקובץ מדלגת רק אם יש מולה רשומה קיימת שעוד לא "נוצלה".
+  // כך העלאה חוזרת של אותו קובץ לא יוצרת כפילויות, אבל שני חיובים זהים באותו יום
+  // (למשל שתי הלוואות באותו סכום) נשמרים שניהם.
+  const have = new Map<string, number>();
+  for (const d of existing) {
+    const sig = signature(d.category, d.title, d.amount ?? 0, d.uploadedAt as Date);
+    have.set(sig, (have.get(sig) || 0) + 1);
+  }
 
   const batchId = new mongoose.Types.ObjectId().toString();
   const toCreate: Record<string, unknown>[] = [];
@@ -111,11 +116,12 @@ async function handlePost(req: NextRequest) {
   for (const entry of valid) {
     const uploadedAt = parseLocalDate(entry.date);
     const sig = signature(entry.category, entry.title, entry.amount, uploadedAt);
-    if (seen.has(sig)) {
+    const left = have.get(sig) || 0;
+    if (left > 0) {
+      have.set(sig, left - 1); // מתאים לרשומה קיימת - מדלגים
       skipped++;
       continue;
     }
-    if (!restore) seen.add(sig); // מונע גם כפילות בתוך קובץ הייבוא עצמו (לא בשחזור מגיבוי)
     toCreate.push({
       workspaceId,
       title: entry.title,
