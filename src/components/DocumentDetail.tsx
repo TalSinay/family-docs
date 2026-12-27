@@ -1,11 +1,11 @@
 "use client";
 
 import { MonthPicker, moveToMonth } from "./MonthPicker";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Star,
-  Download,
+  Share2,
   ExternalLink as ExternalLinkIcon,
   ArrowRight,
   Plus,
@@ -114,6 +114,9 @@ export function DocumentDetail({ doc: initialDoc }: { doc: DocData }) {
   const [savedMsg, setSavedMsg] = useState("");
   const [uploadingFiles, setUploadingFiles] = useState(false);
   const [attachError, setAttachError] = useState("");
+  const [sharingId, setSharingId] = useState<string | null>(null);
+  // קבצים שכבר נטענו: ב-iOS שיתוף חייב לקרות מיד אחרי הלחיצה, אז אחרי טעינה ראשונה לחיצה נוספת משתפת מיד
+  const fileCache = useRef(new Map<string, File>());
 
   const isFinanceCategory = doc.category === "פיננסים";
   const isFinancial = FINANCIAL_CATEGORIES.includes(doc.category as (typeof FINANCIAL_CATEGORIES)[number]);
@@ -185,6 +188,49 @@ export function DocumentDetail({ doc: initialDoc }: { doc: DocData }) {
     } finally {
       setUploadingFiles(false);
     }
+  }
+
+  // שיתוף/שמירת הקובץ: ב-iPhone (גם באפליקציה שהותקנה למסך הבית) אין הורדה רגילה, אז פותחים את
+  // תפריט השיתוף של המכשיר (שמירה בקבצים, וואטסאפ, מייל, AirDrop...). אם אין תמיכה - הורדה רגילה.
+  async function shareAttachment(a: Attachment) {
+    setAttachError("");
+    let file = fileCache.current.get(a.fileId);
+    if (!file) {
+      setSharingId(a.fileId);
+      try {
+        const res = await fetch(`/api/files/${a.fileId}`);
+        if (!res.ok) throw new Error("fetch");
+        const blob = await res.blob();
+        file = new File([blob], a.fileName, { type: a.fileMimeType || blob.type || "application/octet-stream" });
+        fileCache.current.set(a.fileId, file);
+      } catch {
+        setAttachError("לא הצלחתי לטעון את הקובץ. נסה שוב.");
+        return;
+      } finally {
+        setSharingId(null);
+      }
+    }
+    try {
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: a.fileName });
+        return;
+      }
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return; // המשתמש סגר את התפריט
+      if (e instanceof DOMException && e.name === "NotAllowedError") {
+        setAttachError("הקובץ מוכן - לחץ שוב על \"שמירה / שיתוף\".");
+        return;
+      }
+    }
+    // דפדפן בלי שיתוף קבצים: הורדה רגילה
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = a.fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
 
   async function removeAttachment(fileId: string) {
@@ -332,14 +378,15 @@ export function DocumentDetail({ doc: initialDoc }: { doc: DocData }) {
                 {a.fileSize > 0 && (
                   <span className="text-xs text-slate-400 shrink-0">{formatFileSize(a.fileSize)}</span>
                 )}
-                <a
-                  href={`/api/files/${a.fileId}?download=1`}
-                  download={a.fileName}
-                  className="shrink-0 flex items-center gap-1 text-xs font-medium text-teal-700 bg-white border border-teal-200 rounded-lg px-2.5 py-1.5 hover:bg-teal-50"
-                  aria-label={`הורדת ${a.fileName}`}
+                <button
+                  type="button"
+                  onClick={() => shareAttachment(a)}
+                  disabled={sharingId === a.fileId}
+                  className="shrink-0 flex items-center gap-1 text-xs font-medium text-teal-700 bg-white border border-teal-200 rounded-lg px-2.5 py-1.5 hover:bg-teal-50 disabled:opacity-60"
+                  aria-label={`שמירה או שיתוף של ${a.fileName}`}
                 >
-                  <Download size={14} /> הורדה
-                </a>
+                  <Share2 size={14} /> {sharingId === a.fileId ? "טוען..." : "שמירה / שיתוף"}
+                </button>
                 <button
                   type="button"
                   onClick={() => removeAttachment(a.fileId)}
