@@ -38,10 +38,15 @@ export async function GET(
 
   const buffer = Buffer.from(file.data.buffer, file.data.byteOffset, file.data.byteLength);
 
+  // ?download=1 - הורדה למכשיר (attachment) במקום תצוגה בדפדפן; בטלפון תצוגה בלבד לא מאפשרת לשמור את הקובץ
+  const download = req.nextUrl.searchParams.get("download") === "1";
+  const disposition = download ? "attachment" : "inline";
+  const asciiName = file.filename.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_") || "file";
+
   return new NextResponse(buffer, {
     headers: {
       "Content-Type": file.mimeType,
-      "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
+      "Content-Disposition": `${disposition}; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
       "Cache-Control": "private, max-age=0, must-revalidate",
     },
   });

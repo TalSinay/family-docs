@@ -325,13 +325,21 @@ export function DocumentDetail({ doc: initialDoc }: { doc: DocData }) {
                   href={`/api/files/${a.fileId}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-sm text-teal-700 hover:underline truncate flex-1 flex items-center gap-1"
+                  className="text-sm text-teal-700 hover:underline truncate flex-1"
                 >
-                  <Download size={14} className="shrink-0" /> {a.fileName}
+                  {a.fileName}
                 </a>
                 {a.fileSize > 0 && (
                   <span className="text-xs text-slate-400 shrink-0">{formatFileSize(a.fileSize)}</span>
                 )}
+                <a
+                  href={`/api/files/${a.fileId}?download=1`}
+                  download={a.fileName}
+                  className="shrink-0 flex items-center gap-1 text-xs font-medium text-teal-700 bg-white border border-teal-200 rounded-lg px-2.5 py-1.5 hover:bg-teal-50"
+                  aria-label={`הורדת ${a.fileName}`}
+                >
+                  <Download size={14} /> הורדה
+                </a>
                 <button
                   type="button"
                   onClick={() => removeAttachment(a.fileId)}
